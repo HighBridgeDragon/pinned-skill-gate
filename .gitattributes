@@ -1,0 +1,3 @@
+# Windows の core.autocrlf=true でも、テキストは LF で取り出す。
+# hook と検査スクリプトを Linux 上でも同じ内容で動かし、テストの期待値（行番号・改行）をそろえるため。
+* text=auto eol=lf
