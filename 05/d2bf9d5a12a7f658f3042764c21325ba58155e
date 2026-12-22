@@ -1,0 +1,21 @@
+.github/dependabot.yml
+  s_86509c6aa7e9eb::t_e70ef04e541f86 1-11
+README.md
+  s_86509c6aa7e9eb::t_32b660243ffd5a 108,110
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "05d2bf9d5a12a7f658f3042764c21325ba58155e",
+  "prompts": {},
+  "sessions": {
+    "s_86509c6aa7e9eb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3383d860-a187-49fc-9290-40b300422f7e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ryo Takahashi <38057616+HighBridgeDragon@users.noreply.github.com>"
+    }
+  }
+}
