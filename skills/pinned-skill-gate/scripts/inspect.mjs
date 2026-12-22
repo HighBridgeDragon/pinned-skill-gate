@@ -299,7 +299,7 @@ if (import.meta.main ?? (process.argv[1] && import.meta.url === pathToFileURL(re
   try {
     isDir = Boolean(dir) && statSync(dir).isDirectory();
   } catch {
-    isDir = false;
+    // 存在しない・読めないパスは使い方の誤りとして扱う
   }
   if (!isDir) {
     process.stderr.write('usage: node inspect.mjs <fetched skill directory>\n');

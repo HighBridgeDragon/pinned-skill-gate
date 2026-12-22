@@ -10,7 +10,7 @@ const HOOK = fileURLToPath(new URL('../hook/pinned-skill-gate.mjs', import.meta.
 const claude = (command, extra = {}) =>
   JSON.stringify({ tool_name: 'Bash', tool_input: { command }, ...extra });
 const run = (stdin, env = {}) => {
-  const out = main([], env, stdin);
+  const out = main(env, stdin);
   return { ...out, json: out.stdout ? JSON.parse(out.stdout) : null };
 };
 
