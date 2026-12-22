@@ -105,9 +105,9 @@ The table of rules and what to read for each is in [SKILL.md](skills/pinned-skil
 
 ## Maintenance
 
-Maintained for the author's own use. Reports are handled as time allows.
+Maintained for the author's own use. Reports are handled as time allows. CI actions are pinned in `.github/workflows/actions.lock` and checked on every pull request by `gh actions-lock` verify. Dependabot updates them weekly, waiting 7 days after each release.
 
-作者自身の用途で保守し、報告への対応は可能な範囲で行います。
+作者自身の用途で保守し、報告への対応は可能な範囲で行います。CI の action は `.github/workflows/actions.lock` で固定し、PR ごとに `gh actions-lock` の verify で照合します。Dependabot が週 1 回、公開から 7 日経った版へ更新します。
 
 ## License
 
