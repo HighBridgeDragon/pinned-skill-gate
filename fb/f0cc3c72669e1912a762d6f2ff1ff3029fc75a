@@ -1,0 +1,19 @@
+README.md
+  s_86509c6aa7e9eb::t_fdbc2589e8998d 3-4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "fbf0cc3c72669e1912a762d6f2ff1ff3029fc75a",
+  "prompts": {},
+  "sessions": {
+    "s_86509c6aa7e9eb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3383d860-a187-49fc-9290-40b300422f7e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ryo Takahashi <38057616+HighBridgeDragon@users.noreply.github.com>"
+    }
+  }
+}
