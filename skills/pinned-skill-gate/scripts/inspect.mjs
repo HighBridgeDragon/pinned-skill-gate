@@ -2,8 +2,10 @@
 // 取得した skill のディレクトリを読み、人とエージェントが読むべき箇所を列挙する。
 // 取得物の中のファイルは読むだけで、実行しない。列挙は安全の判定ではない。
 // 出力には外部の文字列を出さない（ファイルパスは文字を置き換え、行番号と規則 ID だけを出す）。
-import { lstatSync, openSync, readSync, closeSync, readdirSync, readFileSync } from 'node:fs';
-import { join, extname } from 'node:path';
+import { lstatSync, openSync, readSync, closeSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join, extname, delimiter, isAbsolute, relative, resolve } from 'node:path';
 
 // front matter で許可するキー
 // - Agent Skills 仕様: https://agentskills.io/specification
@@ -178,4 +180,131 @@ export function checkTree(rootDir) {
     }
   }
   return out;
+}
+
+// ---- CLI ----
+
+const HEADER = 'NOTE: This is a list of places to read, not a safety verdict. An empty list does not mean the skill is safe.';
+const MAX_REPORT_LINES = 300;
+
+function findSkillFiles(rootDir) {
+  const found = [];
+  const stack = [[rootDir, '']];
+  while (stack.length) {
+    const [dir, relDir] = stack.pop();
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name === '.git' && relDir === '') continue;
+      const rel = relDir ? `${relDir}/${cleanName(entry.name)}` : cleanName(entry.name);
+      if (entry.isDirectory()) stack.push([join(dir, entry.name), rel]);
+      else if (entry.isFile() && entry.name === 'SKILL.md') found.push([join(dir, entry.name), rel]);
+    }
+  }
+  return found;
+}
+
+export function inspect(rootDir) {
+  const out = [];
+  const skills = findSkillFiles(rootDir);
+  for (const [full, rel] of skills) {
+    // 巨大な SKILL.md は checkTree が too-large-not-read として挙げる
+    if (lstatSync(full).size > MAX_FILE) continue;
+    const text = readFileSync(full, 'utf8');
+    out.push(...checkFrontMatter(text, rel), ...checkInstructions(text, rel));
+  }
+  if (!skills.length) out.push(finding('.', null, 'frontmatter-missing'));
+  out.push(...checkTree(rootDir));
+  return out;
+}
+
+// PATH から skill-scanner を探す。相対パスの項目（作業ディレクトリと同じ意味になる）と、
+// スキャン対象の配下は使わない。Windows では .exe だけを認める（.cmd は shell: true が要るため）
+export function findScanner(pathEnv, excludeDir) {
+  const name = process.platform === 'win32' ? 'skill-scanner.exe' : 'skill-scanner';
+  const exclude = resolve(excludeDir);
+  for (const dir of (pathEnv ?? '').split(delimiter)) {
+    if (!dir || !isAbsolute(dir)) continue;
+    const rel = relative(exclude, resolve(dir));
+    if (!rel.startsWith('..') && !isAbsolute(rel)) continue;
+    const candidate = join(dir, name);
+    try {
+      if (statSync(candidate).isFile()) return candidate;
+    } catch {
+      // 見つからない項目は飛ばす
+    }
+  }
+  return null;
+}
+
+const cleanToken = (s, pattern) => String(s ?? '?').replace(pattern, '?').slice(0, 80);
+
+// Cisco skill-scanner の結果から、重大度と規則 ID と件数だけを取り出す（本文・題名・パスは載せない）
+function summarizeCisco(status, stdout) {
+  let report;
+  try {
+    report = JSON.parse(stdout);
+  } catch {
+    return `skill-scanner: exit ${status}, output not parsed`;
+  }
+  const sev = (s) => cleanToken(s, /[^A-Z]/g);
+  const counts = new Map();
+  for (const f of Array.isArray(report.findings) ? report.findings : []) {
+    const key = `${sev(f?.severity)} ${cleanToken(f?.rule_id, /[^A-Za-z0-9_.-]/g)}`;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  const lines = [`skill-scanner: exit ${status}, max_severity ${sev(report.max_severity)}, findings ${Number(report.findings_count) || 0}`];
+  for (const [key, n] of [...counts].sort()) lines.push(`  ${key}${n > 1 ? ` x${n}` : ''}`);
+  return lines.join('\n');
+}
+
+export function runCiscoScanner(rootDir, deps = {}) {
+  const find = deps.findOnPath ?? (() => findScanner(process.env.PATH, rootDir));
+  const spawn = deps.spawnSync ?? spawnSync;
+  const exe = find('skill-scanner');
+  if (!exe) return { ran: false, status: null, output: '' };
+  // 既定構成（LLM・外部通信なし）で起動する。--use-llm などを付けない限り通信しない
+  const res = spawn(exe, ['scan', '--format', 'json', '--compact', rootDir], {
+    shell: false,
+    cwd: tmpdir(),
+    timeout: 120000,
+    encoding: 'utf8',
+    maxBuffer: 16 * 1024 * 1024,
+    env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
+  });
+  return { ran: true, status: res.status, output: summarizeCisco(res.status, res.stdout ?? '') };
+}
+
+const rank = (f) => (f.file === 'SKILL.md' || f.file.endsWith('/SKILL.md') ? 0 : f.rule === 'executable-file' ? 1 : 2);
+
+export function formatReport(findings, cisco) {
+  const lines = [HEADER];
+  const counts = new Map();
+  for (const f of findings) counts.set(f.rule, (counts.get(f.rule) ?? 0) + 1);
+  lines.push(`Summary: ${findings.length} findings`);
+  for (const [rule, n] of [...counts].sort()) lines.push(`  ${rule}: ${n}`);
+  const sorted = [...findings].sort((a, b) =>
+    rank(a) - rank(b) || a.file.localeCompare(b.file) || (a.line ?? 0) - (b.line ?? 0));
+  for (const f of sorted.slice(0, MAX_REPORT_LINES)) lines.push(`${f.file}:${f.line ?? '-'}  ${f.rule}`);
+  if (sorted.length > MAX_REPORT_LINES) {
+    lines.push(`... ${sorted.length - MAX_REPORT_LINES} more findings not shown (see the counts above)`);
+  }
+  lines.push(cisco.ran ? cisco.output : 'skill-scanner: not run (not found on PATH)');
+  return lines.join('\n');
+}
+
+if (import.meta.main) {
+  const dir = process.argv[2];
+  let isDir = false;
+  try {
+    isDir = Boolean(dir) && statSync(dir).isDirectory();
+  } catch {
+    isDir = false;
+  }
+  if (!isDir) {
+    process.stderr.write('usage: node inspect.mjs <fetched skill directory>\n');
+    process.exitCode = 2;
+  } else {
+    const findings = inspect(dir);
+    process.stdout.write(`${formatReport(findings, runCiscoScanner(resolve(dir)))}\n`);
+    process.exitCode = findings.length ? 1 : 0;
+  }
 }
