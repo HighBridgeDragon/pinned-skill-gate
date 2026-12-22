@@ -1,0 +1,23 @@
+.github/workflows/actions.lock
+  s_86509c6aa7e9eb::t_71616b1e150f17 8,14,39-41
+.github/workflows/markdown-lint.yml
+  s_86509c6aa7e9eb::t_6a3b37c59b681a 19
+.github/workflows/validate-skill.yml
+  s_86509c6aa7e9eb::t_2ed4854473dc8d 22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "04075eadd643c5a6f35c4285d0e1d9f2c6165fe5",
+  "prompts": {},
+  "sessions": {
+    "s_86509c6aa7e9eb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3383d860-a187-49fc-9290-40b300422f7e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ryo Takahashi <38057616+HighBridgeDragon@users.noreply.github.com>"
+    }
+  }
+}
