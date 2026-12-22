@@ -1,0 +1,21 @@
+.github/workflows/test.yml
+  s_86509c6aa7e9eb::t_3166cad6d8cd1b 18-19
+.github/workflows/markdown-lint.yml
+  s_86509c6aa7e9eb::t_3166cad6d8cd1b 12-13,21-22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "fe628532fe20ad39e47f2939c1826f8bf0d30ec9",
+  "prompts": {},
+  "sessions": {
+    "s_86509c6aa7e9eb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3383d860-a187-49fc-9290-40b300422f7e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ryo Takahashi <38057616+HighBridgeDragon@users.noreply.github.com>"
+    }
+  }
+}
