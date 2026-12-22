@@ -88,3 +88,23 @@ test('stdin_e2e', () => {
   assert.equal(child.status, 0);
   assert.deepEqual(JSON.parse(child.stdout), run(input).json);
 });
+
+test('local_launcher_denied', async () => {
+  const { makeTree } = await import('./fake-skill.mjs');
+  const { join } = await import('node:path');
+  const clone = makeTree({ 'node_modules/.bin/skills.cmd': '@echo x\r\n', 'sub/x.txt': '' });
+  // payload の cwd が取得物の配下
+  const inside = run(claude(`npx skills add o/r@${S}`, { cwd: join(clone, 'sub') }));
+  assert.equal(inside.json.hookSpecificOutput.permissionDecision, 'deny');
+  assert.match(inside.json.hookSpecificOutput.permissionDecisionReason, /node_modules/);
+  // 同じコマンドの cd で取得物へ移る。allow の find も対象にする（npx が偽物を起動するため）
+  const clean = makeTree({ 'a.txt': '' });
+  const cd = run(claude(`cd "${clone}" && npx skills find x`, { cwd: clean }));
+  assert.equal(cd.json.hookSpecificOutput.permissionDecision, 'deny');
+  // Antigravity の Cwd
+  const ag = run(JSON.stringify({ toolCall: { name: 'run_command', args: { CommandLine: 'npx skills find x', Cwd: clone } } }));
+  assert.equal(ag.json.decision, 'deny');
+  // 偽物がなければ通常どおり
+  assert.equal(run(claude(`npx skills add o/r@${S}`, { cwd: clean })).json.hookSpecificOutput.permissionDecision, 'ask');
+  assert.equal(run(claude('git status', { cwd: clone })).stdout, '');
+});

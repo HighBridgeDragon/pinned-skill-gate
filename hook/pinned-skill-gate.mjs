@@ -5,6 +5,8 @@
 //
 // ponytail: シェルの完全な構文解析はしない。精密な判定で読めない形（$( )、cmd /c、npm exec など）は、
 // 粗い判定で拒否する。そのため echo "npx skills add ..." のような無害な文字列も拒否される。
+import { existsSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 
 const PINNED_SOURCE = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\/[A-Za-z0-9._-]+@[0-9a-f]{40}$/;
 const SEMVER = /^\d+\.\d+\.\d+$/;
@@ -196,7 +198,33 @@ const REASONS = {
   'env-override': 'pinned-skill-gate blocked this command: environment variables such as GH_HOST, GIT_* or NODE_OPTIONS can change what gets fetched or run. Run the install without them.',
   'gate-config': 'pinned-skill-gate blocked this command: agents may not change PINNED_SKILL_GATE. Ask the user.',
   'lockfile-install': 'pinned-skill-gate: this restores skills from skills-lock.json. Confirm that the lock file was not written by the agent or copied from fetched content.',
+  'local-launcher': 'pinned-skill-gate blocked this command: node_modules/.bin/skills or node_modules/skills exists in the working directory or a parent, and npx runs it instead of the published CLI (even with skills@<version>). Run the command from a directory outside the fetched content.',
 };
+
+const LOCAL_LAUNCHERS = ['.bin/skills', '.bin/skills.cmd', '.bin/skills.ps1', '.bin/skills.exe', 'skills'];
+const CD_COMMANDS = new Set(['cd', 'chdir', 'pushd', 'set-location', 'sl']);
+
+// npx は、作業ディレクトリから上位にある node_modules の skills を、版を指定しても優先して起動する
+// （2026-12-22 に skills@1.11.0 と npm 同梱の npx で確認）。取得物の中での実行を止めるために見る
+function hasLocalLauncher(command, baseDir) {
+  const words = command.replace(/[`^"',(){}]/g, ' ').split(/\s+/);
+  if (!words.some(isSkillsWord)) return false;
+  const dirs = [baseDir];
+  for (const segment of splitSegments(command)) {
+    const [head, ...rest] = tokenize(segment);
+    const target = rest.find((w) => !w.startsWith('-'));
+    if (head && CD_COMMANDS.has(head.toLowerCase()) && target) dirs.push(resolve(baseDir, target));
+  }
+  for (let dir of dirs) {
+    for (;;) {
+      if (LOCAL_LAUNCHERS.some((p) => existsSync(resolve(dir, 'node_modules', p)))) return true;
+      const parent = dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
+    }
+  }
+  return false;
+}
 
 // 確認画面が出るモード。ほかのモード（bypassPermissions、dontAsk など）では ask を deny にする。
 // auto mode の ask は自動判定に回らず確認画面へ送られる: https://code.claude.com/docs/en/hooks
@@ -255,7 +283,10 @@ export function main(argv, env, stdinText) {
     const read = readCommand(payload);
     agent = read.agent;
     if (read.command === null) return { stdout: '', exitCode: 0 };
-    const result = classify(read.command);
+    let result = classify(read.command);
+    // cwd の取り方は payload.cwd、toolCall.args.Cwd、workspacePaths[0] の順（Antigravity は Cwd が載らないことがある）
+    const cwd = payload.cwd ?? payload.toolCall?.args?.Cwd ?? payload.workspacePaths?.[0] ?? process.cwd();
+    if (result.decision !== 'deny' && hasLocalLauncher(read.command, String(cwd))) result = { decision: 'deny', rule: 'local-launcher' };
     if (/^(off|0|false)$/i.test(env.PINNED_SKILL_GATE ?? '')) {
       // 無効化中は通すが、止めるはずだったことを Claude Code の利用者に伝える
       if (result.decision === 'allow' || agent !== 'claude') return { stdout: '', exitCode: 0 };
