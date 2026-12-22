@@ -1,0 +1,23 @@
+skills/pinned-skill-gate/scripts/inspect.mjs
+  s_86509c6aa7e9eb::t_84a25bd670943e 1-181
+tests/fake-skill.mjs
+  s_86509c6aa7e9eb::t_9e73fbeabd68e1 1-43
+tests/inspect-rules.test.mjs
+  s_86509c6aa7e9eb::t_06406b0531e838 1-98
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "320a71301cd8ca399058e12780f989104a2153dd",
+  "prompts": {},
+  "sessions": {
+    "s_86509c6aa7e9eb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3383d860-a187-49fc-9290-40b300422f7e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ryo Takahashi <38057616+HighBridgeDragon@users.noreply.github.com>"
+    }
+  }
+}
