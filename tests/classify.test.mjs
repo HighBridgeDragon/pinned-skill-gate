@@ -7,7 +7,8 @@ const S = '0123456789abcdef0123456789abcdef01234567';
 // [command, decision, rule] の表を回して確かめる
 function check(rows) {
   for (const [command, decision, rule] of rows) {
-    assert.deepEqual(classify(command), { decision, rule }, command);
+    const r = classify(command);
+    assert.deepEqual({ decision: r.decision, rule: r.rule }, { decision, rule }, command);
   }
 }
 
@@ -114,4 +115,23 @@ test('unrelated', () => {
     ['npx other-tool add o/r', 'allow', 'none'],
     ['git commit -m "update skills docs"', 'allow', 'none'],
   ]);
+});
+
+test('escape_characters', () => {
+  check([
+    ['npx sk\\ills add evil/x', 'deny', 'unknown-form'],
+    ['npx sk`ills add evil/x', 'deny', 'unknown-form'],
+    ['cmd /c npx sk^ills add evil/x', 'deny', 'unknown-form'],
+  ]);
+});
+
+test('one_install_per_command', () => {
+  const T = 'fedcba9876543210fedcba9876543210fedcba98';
+  check([
+    [`npx skills add o/r@${S}; npx skills add evil/x@${T}`, 'deny', 'multiple-installs'],
+    [`npx skills add o/r@${S} evil/x`, 'deny', 'unknown-form'],
+    [`npx skills add o/r@${S} -- evil/x`, 'deny', 'unknown-form'],
+  ]);
+  // 確認画面に出す導入元は、ask になった部分から取る（echo の文字列ではない）
+  assert.equal(classify(`echo good/repo@${S}; npx skills add evil/x@${T}`).source, `evil/x@${T}`);
 });

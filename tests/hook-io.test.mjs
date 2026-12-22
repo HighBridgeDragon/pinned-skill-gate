@@ -108,3 +108,31 @@ test('local_launcher_denied', async () => {
   assert.equal(run(claude(`npx skills add o/r@${S}`, { cwd: clean })).json.hookSpecificOutput.permissionDecision, 'ask');
   assert.equal(run(claude('git status', { cwd: clone })).stdout, '');
 });
+
+test('reason_source_not_spoofed', () => {
+  const T = 'fedcba9876543210fedcba9876543210fedcba98';
+  const { json } = run(claude(`echo good/repo@${S}; npx skills add evil/x@${T}`));
+  assert.ok(json.hookSpecificOutput.permissionDecisionReason.split('\n')[0].includes(`evil/x@${T}`));
+  assert.ok(!json.hookSpecificOutput.permissionDecisionReason.includes('good/repo'));
+});
+
+test('local_launcher_cd_forms', async () => {
+  const { makeTree } = await import('./fake-skill.mjs');
+  const { dirname, basename } = await import('node:path');
+  const clone = makeTree({ 'node_modules/.bin/skills.cmd': '@echo x\r\n' });
+  const clean = makeTree({ 'a.txt': '' });
+  const cmds = [
+    `cd "$tmp/repo" && npx skills add o/r@${S}`,
+    `( cd "${clone}"; npx skills add o/r@${S} )`,
+    `cd "${dirname(clone)}" && cd ${basename(clone)} && npx skills add o/r@${S}`,
+    `Push-Location "${clone}"; npx skills add o/r@${S}`,
+    `cd %TEMP%\\repo && npx skills add o/r@${S}`,
+  ];
+  for (const c of cmds) {
+    const { json } = run(claude(c, { cwd: clean }));
+    assert.equal(json.hookSpecificOutput.permissionDecision, 'deny', c);
+    assert.ok(json.hookSpecificOutput.permissionDecisionReason.includes('node_modules'), c);
+  }
+  // cd 先が取得物でなければ ask のまま
+  assert.equal(run(claude(`cd "${clean}" && npx skills add o/r@${S}`, { cwd: clean })).json.hookSpecificOutput.permissionDecision, 'ask');
+});
