@@ -1,5 +1,7 @@
 # pinned-skill-gate
 
+[![skills.sh](https://skills.sh/b/HighBridgeDragon/pinned-skill-gate)](https://skills.sh/HighBridgeDragon/pinned-skill-gate)
+
 Pre-install gate for agent skills: fetch a skill without running it, inspect it, show the findings to the user, and install it only at the commit that was inspected. It ships three parts:
 
 - **Skill** (`skills/pinned-skill-gate/`): the steps an agent follows to find, fetch, inspect, report, and install a skill pinned to a commit.
