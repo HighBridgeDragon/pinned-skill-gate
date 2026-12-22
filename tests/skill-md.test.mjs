@@ -15,7 +15,7 @@ test('frontmatter_valid', () => {
 
 // 「safe」は否定（not / n't / never / no）と同じ行でだけ使う。検査結果が安全だと読める文を書かない
 test('no_safe_claim', () => {
-  for (const rel of ['../skills/pinned-skill-gate/SKILL.md']) {
+  for (const rel of ['../skills/pinned-skill-gate/SKILL.md', '../README.md']) {
     const bad = read(rel).split(/\r?\n/).filter((l) => /\bsafe\b/i.test(l) && !/\b(not|never|no)\b|n't\b/i.test(l));
     assert.deepEqual(bad, [], rel);
   }
