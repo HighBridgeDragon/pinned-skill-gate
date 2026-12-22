@@ -1,0 +1,25 @@
+name: Validate Skill
+
+# skill が Agent Skills 仕様に合っているかを確かめる。
+# commit SHA で固定して導入する skill のため、metadata.version は検査しない
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    # 悪用された時の実行時間を制限する
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: HighBridgeDragon/skills-shared/actions/validate-skill@v2.0.0
+        with:
+          skill-dir: skills/pinned-skill-gate
+          require-version: 'false'
