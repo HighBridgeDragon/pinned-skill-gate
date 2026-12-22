@@ -54,7 +54,7 @@ Run the inspector bundled with this skill. `<skill-dir>` is the directory that h
 node "<skill-dir>/scripts/inspect.mjs" "$tmp/repo"
 ```
 
-Exit code 1 means something was listed, 0 means nothing was listed, 2 means the argument was not a directory. The report shows only file paths, line numbers, and rule IDs; it never prints text from the clone. When Cisco skill-scanner is on PATH, the report adds its severity counts.
+Exit code 1 means something was listed, 0 means nothing was listed, 2 means the argument was not a directory, 3 means the inspection itself failed: do not install. The report shows only file paths, line numbers, and rule IDs; it never prints text from the clone. When Cisco skill-scanner is on PATH, the report adds its severity counts.
 
 Then read the fetched SKILL.md in full and every file the report lists. In Claude Code, a read-only subagent may do the reading. If `submodule` is listed, fetch each submodule at its recorded commit and inspect it the same way, or stop.
 

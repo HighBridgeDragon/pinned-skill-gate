@@ -6,6 +6,7 @@ import { lstatSync, openSync, readSync, closeSync, readdirSync, readFileSync, st
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, extname, delimiter, isAbsolute, relative, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 // front matter で許可するキー
 // - Agent Skills 仕様: https://agentskills.io/specification
@@ -196,7 +197,7 @@ function findSkillFiles(rootDir) {
       if (entry.name === '.git' && relDir === '') continue;
       const rel = relDir ? `${relDir}/${cleanName(entry.name)}` : cleanName(entry.name);
       if (entry.isDirectory()) stack.push([join(dir, entry.name), rel]);
-      else if (entry.isFile() && entry.name === 'SKILL.md') found.push([join(dir, entry.name), rel]);
+      else if (entry.isFile() && entry.name.toLowerCase() === 'skill.md') found.push([join(dir, entry.name), rel]);
     }
   }
   return found;
@@ -273,7 +274,7 @@ export function runCiscoScanner(rootDir, deps = {}) {
   return { ran: true, status: res.status, output: summarizeCisco(res.status, res.stdout ?? '') };
 }
 
-const rank = (f) => (f.file === 'SKILL.md' || f.file.endsWith('/SKILL.md') ? 0 : f.rule === 'executable-file' ? 1 : 2);
+const rank = (f) => (/(^|\/)skill\.md$/i.test(f.file) ? 0 : f.rule === 'executable-file' ? 1 : 2);
 
 export function formatReport(findings, cisco) {
   const lines = [HEADER];
@@ -291,7 +292,8 @@ export function formatReport(findings, cisco) {
   return lines.join('\n');
 }
 
-if (import.meta.main) {
+// import.meta.main は Node 22.18 以降。それより古い Node でも何も出さずに通さないよう、パスでも判定する
+if (import.meta.main ?? (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href)) {
   const dir = process.argv[2];
   let isDir = false;
   try {
@@ -303,8 +305,15 @@ if (import.meta.main) {
     process.stderr.write('usage: node inspect.mjs <fetched skill directory>\n');
     process.exitCode = 2;
   } else {
-    const findings = inspect(dir);
-    process.stdout.write(`${formatReport(findings, runCiscoScanner(resolve(dir)))}\n`);
-    process.exitCode = findings.length ? 1 : 0;
+    try {
+      const findings = inspect(dir);
+      process.stdout.write(`${formatReport(findings, runCiscoScanner(resolve(dir)))}\n`);
+      process.exitCode = findings.length ? 1 : 0;
+    } catch (err) {
+      // 例外のメッセージには取得物のファイル名が入りうるため、エラーコードだけを出す。
+      // 終了コード 3 は「検査を最後まで行えなかった」で、1（挙がった）と区別する
+      process.stderr.write(`inspection failed (${cleanToken(err?.code ?? err?.name, /[^A-Za-z0-9_]/g)})\n`);
+      process.exitCode = 3;
+    }
   }
 }
