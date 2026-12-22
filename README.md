@@ -35,7 +35,7 @@ Claude Code (`settings.json`). `onFailure: "block"` (Claude Code 2.1.295 or late
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash|PowerShell",
+        "matcher": "Bash|PowerShell|Monitor",
         "hooks": [
           { "type": "command", "command": "node /path/to/pinned-skill-gate/hook/pinned-skill-gate.mjs", "onFailure": "block" }
         ]
@@ -86,11 +86,11 @@ hook は、各ツール呼び出しのシェルコマンドを読みます。com
 
 ## Inspector rules
 
-`node skills/pinned-skill-gate/scripts/inspect.mjs <dir>` prints file paths, line numbers, and rule IDs only, never text from the fetched files. Exit code 1 means something was listed, 0 means nothing was listed, 2 means the argument was not a directory. When `skill-scanner` (Cisco) is on PATH as an absolute-path `.exe` (Windows) or executable (POSIX), it also runs with its default configuration (no LLM, no network), and the report adds its severity and rule-ID counts.
+`node skills/pinned-skill-gate/scripts/inspect.mjs <dir>` prints file paths, line numbers, and rule IDs only, never text from the fetched files. Exit code 1 means something was listed, 0 means nothing was listed, 2 means the argument was not a directory, 3 means the inspection itself failed (do not install). When `skill-scanner` (Cisco) is on PATH as an absolute-path `.exe` (Windows) or executable (POSIX), it also runs with its default configuration, without the opt-in LLM, VirusTotal, AI Defense, and OSV options, and the report adds its severity and rule-ID counts.
 
 The table of rules and what to read for each is in [SKILL.md](skills/pinned-skill-gate/SKILL.md#3-inspect).
 
-検査スクリプトは、ファイルパス・行番号・規則 ID だけを出力し、取得物の文字列は出しません。終了コードは、挙がった箇所があれば 1、なければ 0、引数がディレクトリでなければ 2 です。Cisco skill-scanner が PATH にあれば既定構成（LLM・通信なし）で実行し、重大度と規則 ID の件数を併記します。規則の一覧と読むべき内容は SKILL.md の表にあります。
+検査スクリプトは、ファイルパス・行番号・規則 ID だけを出力し、取得物の文字列は出しません。終了コードは、挙がった箇所があれば 1、なければ 0、引数がディレクトリでなければ 2、検査自体が失敗すれば 3 です（3 なら導入しません）。Cisco skill-scanner が PATH にあれば既定構成（LLM・VirusTotal・AI Defense・OSV の各オプションを付けない）で実行し、重大度と規則 ID の件数を併記します。規則の一覧と読むべき内容は SKILL.md の表にあります。
 
 ## Limits
 

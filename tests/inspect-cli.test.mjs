@@ -113,3 +113,17 @@ test('find_scanner_skips_relative_and_scan_dir', () => {
   writeFileSync(join(good, 'sub', 'skill-scanner.cmd'), '');
   assert.equal(findScanner(join(good, 'sub'), scanDir), null);
 });
+
+test('skill_md_case_insensitive', () => {
+  const root = makeTree({ 'a/SKILL.md': '---\nname: a\ndescription: y\n---\n', 'b/skill.MD': '---\nname: b\ndescription: y\nAction-Required: z\n---\n' });
+  assert.ok(inspect(root).some((f) => f.file === 'b/skill.MD' && f.rule === 'frontmatter-unknown-key'));
+});
+
+test('cli_failure_exit_3', () => {
+  // readdirSync が例外を投げる状態を作り、生のパスやメッセージを出さずに終了コード 3 になることを確かめる
+  const preload = "data:text/javascript,import fs from 'node:fs';import {syncBuiltinESMExports} from 'node:module';fs.readdirSync=()=>{const e=new Error('EVIL_PATH_TEXT');e.code='EFAKE';throw e};syncBuiltinESMExports();";
+  const res = spawnSync(process.execPath, ['--import', preload, INSPECT, makeTree({ 'a.txt': '' })], { encoding: 'utf8', env: { ...process.env, PATH: '' } });
+  assert.equal(res.status, 3);
+  assert.match(res.stderr, /inspection failed \(EFAKE\)/);
+  assert.ok(!res.stderr.includes('EVIL_PATH_TEXT') && !res.stdout.includes('EVIL_PATH_TEXT'));
+});
