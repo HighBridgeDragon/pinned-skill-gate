@@ -16,4 +16,4 @@ jobs:
         with:
           persist-credentials: false
       # 共通側の action（markdownlint-cli2 を同梱）で検査する。npm から取得しない
-      - uses: HighBridgeDragon/skills-shared/actions/markdown-lint@v2.0.0
+      - uses: HighBridgeDragon/skills-shared/actions/markdown-lint@v2.0.1

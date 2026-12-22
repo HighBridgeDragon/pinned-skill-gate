@@ -5,13 +5,13 @@ version: 'v0.0.3'
 workflows:
     '.github/workflows/markdown-lint.yml':
         - 'actions/checkout@v7.0.1'
-        - 'highbridgedragon/skills-shared@v2.0.0'
+        - 'highbridgedragon/skills-shared@v2.0.1'
     '.github/workflows/test.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-node@v7.2.0'
     '.github/workflows/validate-skill.yml':
         - 'actions/checkout@v7.0.1'
-        - 'highbridgedragon/skills-shared@v2.0.0'
+        - 'highbridgedragon/skills-shared@v2.0.1'
     '.github/workflows/verify-lockfile.yml':
         - 'actions/checkout@v7.0.1'
         - 'github/gh-actions-lock@verify/v0.5.1'
@@ -36,9 +36,9 @@ dependencies:
         commit: 'sha1-5fa07d19c267d19e29f4341f10fdf7f516375038'
         owner_id: 9919
         repo_id: 1217640442
-    'highbridgedragon/skills-shared@v2.0.0':
-        ref: 'v2.0.0'
-        commit: 'sha1-700ffb7406fa6303cdc0d5924250795765944388'
+    'highbridgedragon/skills-shared@v2.0.1':
+        ref: 'v2.0.1'
+        commit: 'sha1-68a94102654d3a25e652fad6dbf261130416a7f3'
         owner_id: 38057616
         repo_id: 1403760757
         uses:

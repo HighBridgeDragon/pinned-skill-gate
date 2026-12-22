@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: HighBridgeDragon/skills-shared/actions/validate-skill@v2.0.0
+      - uses: HighBridgeDragon/skills-shared/actions/validate-skill@v2.0.1
         with:
           skill-dir: skills/pinned-skill-gate
           require-version: 'false'
