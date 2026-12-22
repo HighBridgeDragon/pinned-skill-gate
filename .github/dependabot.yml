@@ -1,11 +1,12 @@
-# GitHub Actions の版を更新する。actions.lock は Dependabot が同じ PR で作り直す
-# 出典: https://docs.github.com/en/actions/how-tos/administer/enforce-workflow-lockfiles
 version: 2
 updates:
-  - package-ecosystem: github-actions
-    directory: /
+  - package-ecosystem: "github-actions"
+    directory: "/"
     schedule:
-      interval: weekly
-    # 公開から 7 日間は取り込まない（既定は 3 日）
+      interval: "weekly"
+      day: "monday"
+    commit-message:
+      prefix: "ci"
+    # 公開直後の版を取り込まないよう、公開から 7 日待つ
     cooldown:
       default-days: 7
