@@ -176,3 +176,104 @@ export function classify(command) {
   if (recognized && ENV_OVERRIDE.test(command)) return result('deny', 'env-override');
   return worst;
 }
+
+// ---- 入出力 ----
+
+const NEXT_STEPS = [
+  'Next steps (pinned-skill-gate):',
+  '1. git clone --depth 1 the repository into a new empty directory outside the project. Do not cd into it.',
+  '2. Run node on the scripts/inspect.mjs in the installed pinned-skill-gate skill directory, with the clone directory as the argument, and read what it lists.',
+  '3. Run `npx skills add owner/repo@<40-char commit SHA>` directly (no cmd /c, npm exec or $( ) wrapper), with the source right after the subcommand.',
+].join('\n');
+
+const REASONS = {
+  'unpinned-source': `pinned-skill-gate blocked this install: the source is not a GitHub owner/repo pinned to a 40-char commit SHA.\n${NEXT_STEPS}`,
+  'unknown-form': `pinned-skill-gate blocked this skills CLI command: its form could not be read (wrapper, extra npx flags, non-semver version, or flags before the source).\n${NEXT_STEPS}`,
+  'use': 'pinned-skill-gate blocked `skills use`: it runs a skill before anyone inspects it. Use the pinned-skill-gate steps instead.',
+  'sync': 'pinned-skill-gate blocked `skills sync`: it brings in skills from node_modules that were not inspected.',
+  'update-discover': 'pinned-skill-gate blocked `--discover`: it installs new skills from tracked sources without inspection.',
+  'config-write': 'pinned-skill-gate blocked `skills config set/unset`: settings such as git.submodules change what gets fetched. Ask the user to change it.',
+  'env-override': 'pinned-skill-gate blocked this command: environment variables such as GH_HOST, GIT_* or NODE_OPTIONS can change what gets fetched or run. Run the install without them.',
+  'gate-config': 'pinned-skill-gate blocked this command: agents may not change PINNED_SKILL_GATE. Ask the user.',
+  'lockfile-install': 'pinned-skill-gate: this restores skills from skills-lock.json. Confirm that the lock file was not written by the agent or copied from fetched content.',
+};
+
+// 確認画面が出るモード。ほかのモード（bypassPermissions、dontAsk など）では ask を deny にする。
+// auto mode の ask は自動判定に回らず確認画面へ送られる: https://code.claude.com/docs/en/hooks
+const ASKING_MODES = new Set([undefined, 'default', 'acceptEdits', 'plan', 'auto']);
+const PINNED_IN_COMMAND = /[A-Za-z0-9-]+\/[A-Za-z0-9._-]+@[0-9a-f]{40}/;
+
+function reasonFor(result, command) {
+  if (result.rule === 'pinned-github') {
+    const source = command?.match(PINNED_IN_COMMAND)?.[0] ?? '(source not shown)';
+    return `pinned-skill-gate: install of ${source}\nCheck that this owner/repo and the full commit SHA match the ones you inspected.`;
+  }
+  return REASONS[result.rule] ?? `pinned-skill-gate: ${result.rule}`;
+}
+
+export function readCommand(payload) {
+  if (payload.toolCall !== undefined) {
+    const command = payload.toolCall?.args?.CommandLine;
+    return { command: typeof command === 'string' ? command : null, agent: 'antigravity' };
+  }
+  const command = payload.tool_input?.command;
+  return { command: typeof command === 'string' ? command : null, agent: 'claude' };
+}
+
+export function respond(result, ctx) {
+  if (result.decision === 'allow') return null;
+  let decision = result.decision;
+  let reason = reasonFor(result, ctx.command);
+  if (ctx.agent === 'antigravity') {
+    return { decision: decision === 'ask' ? 'force_ask' : 'deny', reason };
+  }
+  if (decision === 'ask' && !ASKING_MODES.has(ctx.permissionMode)) {
+    decision = 'deny';
+    reason += `\nDenied because the permission mode (${ctx.permissionMode}) shows no confirmation prompt. Switch to a mode that asks, then run it again.`;
+  }
+  return claudeOutput(decision, reason);
+}
+
+function claudeOutput(decision, reason) {
+  return {
+    hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: decision, permissionDecisionReason: reason },
+    systemMessage: reason,
+  };
+}
+
+const claudeDeny = (reason) => JSON.stringify(claudeOutput('deny', reason));
+
+export function main(argv, env, stdinText) {
+  let agent = 'claude';
+  try {
+    let payload;
+    try {
+      payload = JSON.parse(stdinText);
+    } catch {
+      return { stdout: claudeDeny('pinned-skill-gate: hook input was not valid JSON'), exitCode: 0 };
+    }
+    const read = readCommand(payload);
+    agent = read.agent;
+    if (read.command === null) return { stdout: '', exitCode: 0 };
+    const result = classify(read.command);
+    if (/^(off|0|false)$/i.test(env.PINNED_SKILL_GATE ?? '')) {
+      // 無効化中は通すが、止めるはずだったことを Claude Code の利用者に伝える
+      if (result.decision === 'allow' || agent !== 'claude') return { stdout: '', exitCode: 0 };
+      return { stdout: JSON.stringify({ systemMessage: `pinned-skill-gate is disabled (PINNED_SKILL_GATE); it would have returned ${result.decision} (${result.rule}).` }), exitCode: 0 };
+    }
+    const out = respond(result, { agent, permissionMode: payload.permission_mode, command: read.command });
+    return { stdout: out ? JSON.stringify(out) : '', exitCode: 0 };
+  } catch (err) {
+    // Antigravity は非ゼロ終了でシェル実行をすべて拒否するため、何も出さずに通す
+    if (agent === 'antigravity') return { stdout: '', exitCode: 0 };
+    return { stdout: claudeDeny(`pinned-skill-gate: internal error (${err?.name ?? 'Error'})`), exitCode: 0 };
+  }
+}
+
+if (import.meta.main) {
+  const chunks = [];
+  for await (const chunk of process.stdin) chunks.push(chunk);
+  const { stdout, exitCode } = main(process.argv.slice(2), process.env, Buffer.concat(chunks).toString('utf8'));
+  if (stdout) process.stdout.write(stdout);
+  process.exitCode = exitCode;
+}
