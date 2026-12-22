@@ -159,10 +159,15 @@ function classifySegment(segment) {
 
 // 粗い判定。skills の後ろ 3 語以内に導入系の語があるかを見る。
 // 記号を空白にした語と、エスケープ文字（` ^ \ と引用符）を取り除いた語の両方で見る（sk`ills、sk\ills、sk^ills）
+function wordSets(text) {
+  return [
+    text.replace(/[`^"',(){}]/g, ' ').split(/\s+/).filter(Boolean),
+    text.replace(/[`^\\"']/g, '').replace(/[,(){}]/g, ' ').split(/\s+/).filter(Boolean),
+  ];
+}
+
 function coarseHit(segment) {
-  const spaced = segment.replace(/[`^"',(){}]/g, ' ').split(/\s+/).filter(Boolean);
-  const joined = segment.replace(/[`^\\"']/g, '').replace(/[,(){}]/g, ' ').split(/\s+/).filter(Boolean);
-  return [spaced, joined].some((words) => words.some((w, i) => {
+  return wordSets(segment).some((words) => words.some((w, i) => {
     if (!isSkillsWord(w)) return false;
     const next = words.slice(i + 1, i + 4).map((x) => x.toLowerCase());
     return next.some((x) => RISKY.has(x) || (UPDATE.has(x) && words.includes('--discover')));
@@ -222,8 +227,7 @@ const UNRESOLVABLE_TARGET = /[$%`(]|^~|^\\\\|^\/\//;
 // npx は、作業ディレクトリから上位にある node_modules の skills を、版を指定しても優先して起動する
 // （2026-12-22 に skills@1.11.0 と npm 同梱の npx で確認）。取得物の中での実行を止めるために見る
 function hasLocalLauncher(command, baseDir) {
-  const words = command.replace(/[`^\\"']/g, '').replace(/[,(){}]/g, ' ').split(/\s+/);
-  if (!words.some(isSkillsWord) && !command.replace(/[`^"',(){}]/g, ' ').split(/\s+/).some(isSkillsWord)) return false;
+  if (!wordSets(command).some((words) => words.some(isSkillsWord))) return false;
   const dirs = [baseDir];
   let cur = baseDir;
   for (const segment of splitSegments(command)) {
@@ -256,16 +260,13 @@ function reasonFor(result) {
     // 導入元は ask になった部分の値（echo などの別の部分の文字列ではない）
     return `pinned-skill-gate: install of ${result.source}\nCheck that this owner/repo and the full commit SHA match the ones you inspected.`;
   }
-  return REASONS[result.rule] ?? `pinned-skill-gate: ${result.rule}`;
+  return REASONS[result.rule];
 }
 
 export function readCommand(payload) {
-  if (payload.toolCall !== undefined) {
-    const command = payload.toolCall?.args?.CommandLine;
-    return { command: typeof command === 'string' ? command : null, agent: 'antigravity' };
-  }
-  const command = payload.tool_input?.command;
-  return { command: typeof command === 'string' ? command : null, agent: 'claude' };
+  const antigravity = payload.toolCall !== undefined;
+  const command = antigravity ? payload.toolCall?.args?.CommandLine : payload.tool_input?.command;
+  return { command: typeof command === 'string' ? command : null, agent: antigravity ? 'antigravity' : 'claude' };
 }
 
 export function respond(result, ctx) {
@@ -291,7 +292,7 @@ function claudeOutput(decision, reason) {
 
 const claudeDeny = (reason) => JSON.stringify(claudeOutput('deny', reason));
 
-export function main(argv, env, stdinText) {
+export function main(env, stdinText) {
   let agent = 'claude';
   try {
     let payload;
@@ -312,7 +313,7 @@ export function main(argv, env, stdinText) {
       if (result.decision === 'allow' || agent !== 'claude') return { stdout: '', exitCode: 0 };
       return { stdout: JSON.stringify({ systemMessage: `pinned-skill-gate is disabled (PINNED_SKILL_GATE); it would have returned ${result.decision} (${result.rule}).` }), exitCode: 0 };
     }
-    const out = respond(result, { agent, permissionMode: payload.permission_mode, command: read.command });
+    const out = respond(result, { agent, permissionMode: payload.permission_mode });
     return { stdout: out ? JSON.stringify(out) : '', exitCode: 0 };
   } catch (err) {
     // Antigravity は非ゼロ終了でシェル実行をすべて拒否するため、何も出さずに通す
@@ -325,7 +326,7 @@ export function main(argv, env, stdinText) {
 if (import.meta.main ?? (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href)) {
   const chunks = [];
   for await (const chunk of process.stdin) chunks.push(chunk);
-  const { stdout, exitCode } = main(process.argv.slice(2), process.env, Buffer.concat(chunks).toString('utf8'));
+  const { stdout, exitCode } = main(process.env, Buffer.concat(chunks).toString('utf8'));
   if (stdout) process.stdout.write(stdout);
   process.exitCode = exitCode;
 }
