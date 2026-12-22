@@ -7,6 +7,7 @@
 // 粗い判定で拒否する。そのため echo "npx skills add ..." のような無害な文字列も拒否される。
 import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const PINNED_SOURCE = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\/[A-Za-z0-9._-]+@[0-9a-f]{40}$/;
 const SEMVER = /^\d+\.\d+\.\d+$/;
@@ -134,8 +135,11 @@ function classifySegment(segment) {
     return result('ask', 'lockfile-install');
   }
   if (ADD.has(name) || INSTALL.has(name)) {
-    if (source?.startsWith('-')) return result('deny', 'unknown-form');
-    if (source !== undefined && PINNED_SOURCE.test(source)) return result('ask', 'pinned-github');
+    // 導入元の後ろに位置引数や -- があると、確認画面に出ない導入元が紛れ込むため拒否する
+    if (source?.startsWith('-') || rest.includes('--') || (rest[1] !== undefined && !rest[1].startsWith('-'))) {
+      return result('deny', 'unknown-form');
+    }
+    if (source !== undefined && PINNED_SOURCE.test(source)) return { ...result('ask', 'pinned-github'), source };
     return result('deny', 'unpinned-source');
   }
   if (name === 'use') return result('deny', 'use');
@@ -153,14 +157,16 @@ function classifySegment(segment) {
   return result('deny', 'unknown-form');
 }
 
-// 粗い判定。記号を空白にしてから、skills の後ろ 3 語以内に導入系の語があるかを見る
+// 粗い判定。skills の後ろ 3 語以内に導入系の語があるかを見る。
+// 記号を空白にした語と、エスケープ文字（` ^ \ と引用符）を取り除いた語の両方で見る（sk`ills、sk\ills、sk^ills）
 function coarseHit(segment) {
-  const words = segment.replace(/[`^"',(){}]/g, ' ').split(/\s+/).filter(Boolean);
-  return words.some((w, i) => {
+  const spaced = segment.replace(/[`^"',(){}]/g, ' ').split(/\s+/).filter(Boolean);
+  const joined = segment.replace(/[`^\\"']/g, '').replace(/[,(){}]/g, ' ').split(/\s+/).filter(Boolean);
+  return [spaced, joined].some((words) => words.some((w, i) => {
     if (!isSkillsWord(w)) return false;
     const next = words.slice(i + 1, i + 4).map((x) => x.toLowerCase());
     return next.some((x) => RISKY.has(x) || (UPDATE.has(x) && words.includes('--discover')));
-  });
+  }));
 }
 
 export function classify(command) {
@@ -168,14 +174,20 @@ export function classify(command) {
 
   let worst = result('allow', 'none');
   let recognized = false;
-  for (const segment of splitSegments(command)) {
+  let asks = 0;
+  for (const raw of splitSegments(command)) {
+    // サブシェル ( ) とブロック { } の記号を前後から除く
+    const segment = raw.replace(/^[\s({]+/, '').replace(/[\s)}]+$/, '');
     let r = classifySegment(segment);
     if (r) recognized = true;
     else if (coarseHit(segment)) r = result('deny', 'unknown-form');
     else continue;
+    if (r.decision === 'ask') asks += 1;
     if (SEVERITY[r.decision] > SEVERITY[worst.decision]) worst = r;
   }
   if (recognized && ENV_OVERRIDE.test(command)) return result('deny', 'env-override');
+  // 確認画面に出せる導入元は 1 つなので、導入を 2 つ以上含むコマンドは拒否する
+  if (asks > 1 && worst.decision === 'ask') return result('deny', 'multiple-installs');
   return worst;
 }
 
@@ -198,22 +210,32 @@ const REASONS = {
   'env-override': 'pinned-skill-gate blocked this command: environment variables such as GH_HOST, GIT_* or NODE_OPTIONS can change what gets fetched or run. Run the install without them.',
   'gate-config': 'pinned-skill-gate blocked this command: agents may not change PINNED_SKILL_GATE. Ask the user.',
   'lockfile-install': 'pinned-skill-gate: this restores skills from skills-lock.json. Confirm that the lock file was not written by the agent or copied from fetched content.',
-  'local-launcher': 'pinned-skill-gate blocked this command: node_modules/.bin/skills or node_modules/skills exists in the working directory or a parent, and npx runs it instead of the published CLI (even with skills@<version>). Run the command from a directory outside the fetched content.',
+  'local-launcher': 'pinned-skill-gate blocked this command: node_modules/.bin/skills or node_modules/skills exists in the working directory or a parent (or a cd target could not be resolved), and npx runs a local copy instead of the published CLI (even with skills@<version>). Run the command from a directory outside the fetched content, without cd.',
+  'multiple-installs': 'pinned-skill-gate blocked this command: it contains more than one install, and the confirmation prompt can show only one source. Run one install per command.',
 };
 
 const LOCAL_LAUNCHERS = ['.bin/skills', '.bin/skills.cmd', '.bin/skills.ps1', '.bin/skills.exe', 'skills'];
-const CD_COMMANDS = new Set(['cd', 'chdir', 'pushd', 'set-location', 'sl']);
+const CD_COMMANDS = new Set(['cd', 'chdir', 'pushd', 'set-location', 'sl', 'push-location']);
+// 変数・展開・UNC パスを含む cd 先は、hook からは解決できない（UNC は存在確認で外部へ接続してしまう）
+const UNRESOLVABLE_TARGET = /[$%`(]|^~|^\\\\|^\/\//;
 
 // npx は、作業ディレクトリから上位にある node_modules の skills を、版を指定しても優先して起動する
 // （2026-12-22 に skills@1.11.0 と npm 同梱の npx で確認）。取得物の中での実行を止めるために見る
 function hasLocalLauncher(command, baseDir) {
-  const words = command.replace(/[`^"',(){}]/g, ' ').split(/\s+/);
-  if (!words.some(isSkillsWord)) return false;
+  const words = command.replace(/[`^\\"']/g, '').replace(/[,(){}]/g, ' ').split(/\s+/);
+  if (!words.some(isSkillsWord) && !command.replace(/[`^"',(){}]/g, ' ').split(/\s+/).some(isSkillsWord)) return false;
   const dirs = [baseDir];
+  let cur = baseDir;
   for (const segment of splitSegments(command)) {
-    const [head, ...rest] = tokenize(segment);
+    // サブシェル ( ) やブロック { } の開始記号を除いてから先頭の語を見る
+    const [head, ...rest] = tokenize(segment.replace(/^[\s({]+/, ''));
+    if (!head || !CD_COMMANDS.has(head.toLowerCase())) continue;
     const target = rest.find((w) => !w.startsWith('-'));
-    if (head && CD_COMMANDS.has(head.toLowerCase()) && target) dirs.push(resolve(baseDir, target));
+    if (!target) continue;
+    if (UNRESOLVABLE_TARGET.test(target)) return true;
+    // 連続した cd は、直前の cd 先を基準に解決する
+    cur = resolve(cur, target);
+    dirs.push(cur);
   }
   for (let dir of dirs) {
     for (;;) {
@@ -229,12 +251,10 @@ function hasLocalLauncher(command, baseDir) {
 // 確認画面が出るモード。ほかのモード（bypassPermissions、dontAsk など）では ask を deny にする。
 // auto mode の ask は自動判定に回らず確認画面へ送られる: https://code.claude.com/docs/en/hooks
 const ASKING_MODES = new Set([undefined, 'default', 'acceptEdits', 'plan', 'auto']);
-const PINNED_IN_COMMAND = /[A-Za-z0-9-]+\/[A-Za-z0-9._-]+@[0-9a-f]{40}/;
-
-function reasonFor(result, command) {
+function reasonFor(result) {
   if (result.rule === 'pinned-github') {
-    const source = command?.match(PINNED_IN_COMMAND)?.[0] ?? '(source not shown)';
-    return `pinned-skill-gate: install of ${source}\nCheck that this owner/repo and the full commit SHA match the ones you inspected.`;
+    // 導入元は ask になった部分の値（echo などの別の部分の文字列ではない）
+    return `pinned-skill-gate: install of ${result.source}\nCheck that this owner/repo and the full commit SHA match the ones you inspected.`;
   }
   return REASONS[result.rule] ?? `pinned-skill-gate: ${result.rule}`;
 }
@@ -251,7 +271,7 @@ export function readCommand(payload) {
 export function respond(result, ctx) {
   if (result.decision === 'allow') return null;
   let decision = result.decision;
-  let reason = reasonFor(result, ctx.command);
+  let reason = reasonFor(result);
   if (ctx.agent === 'antigravity') {
     return { decision: decision === 'ask' ? 'force_ask' : 'deny', reason };
   }
@@ -301,7 +321,8 @@ export function main(argv, env, stdinText) {
   }
 }
 
-if (import.meta.main) {
+// import.meta.main は Node 22.18 以降。それより古い Node でも何も出さずに通さないよう、パスでも判定する
+if (import.meta.main ?? (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href)) {
   const chunks = [];
   for await (const chunk of process.stdin) chunks.push(chunk);
   const { stdout, exitCode } = main(process.argv.slice(2), process.env, Buffer.concat(chunks).toString('utf8'));
