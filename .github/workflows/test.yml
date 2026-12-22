@@ -14,6 +14,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
+        # 動作条件の最低版（22）と Active LTS（26）
+        node: ['22', '26']
     runs-on: ${{ matrix.os }}
     # 悪用された時の実行時間を制限する
     timeout-minutes: 10
@@ -23,5 +25,5 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v7.2.0
         with:
-          node-version: '22'
+          node-version: ${{ matrix.node }}
       - run: node --test tests/
