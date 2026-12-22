@@ -1,0 +1,26 @@
+tests/inspect-cli.test.mjs
+  s_86509c6aa7e9eb::t_a4a72b548ce26e 116-129
+skills/pinned-skill-gate/SKILL.md
+  s_86509c6aa7e9eb::t_674d6fa85d4bf2 57
+skills/pinned-skill-gate/scripts/inspect.mjs
+  s_86509c6aa7e9eb::t_2b713593d6dbe2 9,200,277,295-296
+  s_86509c6aa7e9eb::t_1d1121fa00ad2d 308-317
+README.md
+  s_86509c6aa7e9eb::t_674d6fa85d4bf2 38,89,93
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3d0c6dc544260a8f2094c29f7d05a089f770f2f0",
+  "prompts": {},
+  "sessions": {
+    "s_86509c6aa7e9eb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3383d860-a187-49fc-9290-40b300422f7e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ryo Takahashi <38057616+HighBridgeDragon@users.noreply.github.com>"
+    }
+  }
+}
