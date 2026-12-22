@@ -1,0 +1,22 @@
+tests/classify.test.mjs
+  s_86509c6aa7e9eb::t_5eeefba5af3715 1-117
+hook/pinned-skill-gate.mjs
+  s_86509c6aa7e9eb::t_9bc6efb390357d 1-6,8-178
+  s_86509c6aa7e9eb::t_e0931bdecf83ff 7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "da2f3fa630fb2cc3772793cb4964482f3f9cb7e8",
+  "prompts": {},
+  "sessions": {
+    "s_86509c6aa7e9eb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3383d860-a187-49fc-9290-40b300422f7e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ryo Takahashi <38057616+HighBridgeDragon@users.noreply.github.com>"
+    }
+  }
+}
